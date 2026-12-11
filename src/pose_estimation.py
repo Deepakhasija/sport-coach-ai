@@ -129,7 +129,10 @@ def init_pose_landmarker() -> PoseLandmarker:
     model_path = _get_model_path()
 
     options = PoseLandmarkerOptions(
-        base_options=BaseOptions(model_asset_path=model_path),
+        base_options=BaseOptions(
+            model_asset_path=model_path,
+            delegate=BaseOptions.Delegate.CPU,
+        ),
         running_mode=RunningMode.VIDEO,
         num_poses=1,
         min_pose_detection_confidence=0.5,
