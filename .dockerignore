@@ -1,0 +1,12 @@
+venv/
+__pycache__/
+*.pyc
+.env
+output/*
+sessions/*
+samples/*
+.git/
+.DS_Store
+*.log
+.playwright-mcp/
+node_modules/

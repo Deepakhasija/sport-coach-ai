@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SportCoach AI — Free AI Technique Analysis</title>
+  <meta name="description" content="Upload a video of yourself playing badminton or cricket. Get AI-powered technique feedback with annotated coaching video and voice narration.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏸</text></svg>">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .drop-zone { transition: all 0.2s; }
+    .drop-zone.drag-over { border-color: #22d3ee; background: rgba(34,211,238,0.08); }
+    .fade-in { animation: fadeIn 0.3s ease-in; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+    .severity-high { color: #ef4444; }
+    .severity-medium { color: #f97316; }
+    .severity-low { color: #eab308; }
+    .chat-bubble-user { background: #1e3a5f; }
+    .chat-bubble-ai { background: #1e293b; }
+    .suggested-q { transition: all 0.15s; }
+    .suggested-q:hover { background: #164e63; border-color: #22d3ee; }
+    .progress-fill { transition: width 0.5s ease; }
+  </style>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen">
+
+  <!-- Header -->
+  <header class="border-b border-gray-800 px-4 sm:px-6 py-4">
+    <div class="max-w-5xl mx-auto flex items-center justify-between">
+      <h1 class="text-lg sm:text-xl font-bold text-cyan-400">🏸 SportCoach AI</h1>
+      <span class="text-xs sm:text-sm text-gray-500">Free AI technique analysis</span>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+
+    <!-- ═══ SECTION: Upload ═══ -->
+    <section id="sec-upload" class="fade-in">
+      <div class="text-center mb-8">
+        <h2 class="text-2xl sm:text-3xl font-bold mb-3">Analyze your sports technique</h2>
+        <p class="text-gray-400 max-w-lg mx-auto text-sm sm:text-base">
+          Upload a short video of yourself playing badminton or cricket.
+          Our AI will analyze your form and give you a coaching video with voice narration.
+        </p>
+      </div>
+
+      <!-- Drop zone -->
+      <div id="drop-zone" class="drop-zone border-2 border-dashed border-gray-700 rounded-xl p-8 sm:p-12 text-center cursor-pointer hover:border-gray-500 max-w-xl mx-auto">
+        <input type="file" id="file-input" accept="video/mp4,video/quicktime,video/webm,video/x-msvideo,.mp4,.mov,.avi,.webm" class="hidden">
+        <div id="drop-placeholder">
+          <p class="text-4xl mb-3">🎥</p>
+          <p class="text-lg font-medium">Drop your video here</p>
+          <p class="text-sm text-gray-500 mt-1">or click to browse — MP4, MOV, WebM — 5-60 seconds</p>
+        </div>
+        <div id="drop-preview" class="hidden">
+          <video id="preview-video" class="rounded-lg max-h-48 mx-auto mb-3" controls></video>
+          <p id="preview-name" class="text-sm text-gray-400"></p>
+          <button id="btn-clear" class="text-xs text-red-400 hover:text-red-300 mt-1">Remove</button>
+        </div>
+      </div>
+
+      <!-- Validation error -->
+      <p id="upload-error" class="text-red-400 text-sm text-center mt-3 hidden"></p>
+
+      <!-- Sport selector -->
+      <div class="flex flex-wrap justify-center gap-2 sm:gap-3 mt-6">
+        <label class="flex items-center gap-2 px-3 sm:px-4 py-2 rounded-lg border border-gray-700 cursor-pointer hover:border-cyan-500 has-[:checked]:border-cyan-400 has-[:checked]:bg-cyan-950 text-sm">
+          <input type="radio" name="sport" value="auto" checked class="accent-cyan-400"> Auto-detect
+        </label>
+        <label class="flex items-center gap-2 px-3 sm:px-4 py-2 rounded-lg border border-gray-700 cursor-pointer hover:border-cyan-500 has-[:checked]:border-cyan-400 has-[:checked]:bg-cyan-950 text-sm">
+          <input type="radio" name="sport" value="badminton" class="accent-cyan-400"> 🏸 Badminton
+        </label>
+        <label class="flex items-center gap-2 px-3 sm:px-4 py-2 rounded-lg border border-gray-700 cursor-pointer hover:border-cyan-500 has-[:checked]:border-cyan-400 has-[:checked]:bg-cyan-950 text-sm">
+          <input type="radio" name="sport" value="cricket" class="accent-cyan-400"> 🏏 Cricket
+        </label>
+      </div>
+
+      <!-- Analyze button -->
+      <div class="text-center mt-6">
+        <button id="btn-analyze" disabled
+          class="bg-cyan-600 hover:bg-cyan-500 disabled:bg-gray-700 disabled:text-gray-500 disabled:cursor-not-allowed text-white font-semibold px-8 py-3 rounded-lg transition">
+          Analyze Technique
+        </button>
+      </div>
+
+      <!-- How it works -->
+      <div class="mt-12 grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6 text-center text-sm text-gray-400">
+        <div class="p-4 bg-gray-900/50 rounded-xl">
+          <p class="text-2xl mb-2">📤</p>
+          <p class="font-medium text-gray-300">1. Upload</p>
+          <p>Drop a 5-60 second video of your game</p>
+        </div>
+        <div class="p-4 bg-gray-900/50 rounded-xl">
+          <p class="text-2xl mb-2">🤖</p>
+          <p class="font-medium text-gray-300">2. AI Analysis</p>
+          <p>Pose detection + technique feedback in ~90s</p>
+        </div>
+        <div class="p-4 bg-gray-900/50 rounded-xl">
+          <p class="text-2xl mb-2">🎬</p>
+          <p class="font-medium text-gray-300">3. Coaching Video</p>
+          <p>Annotated replay with voice narration + chat</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══ SECTION: Processing ═══ -->
+    <section id="sec-processing" class="hidden fade-in">
+      <div class="text-center mb-6">
+        <h2 class="text-2xl font-bold mb-2">Analyzing your technique...</h2>
+        <p id="progress-eta" class="text-gray-400">Estimated time: ~90 seconds</p>
+      </div>
+
+      <!-- Progress bar -->
+      <div class="max-w-md mx-auto mb-6">
+        <div class="flex justify-between text-xs text-gray-500 mb-1">
+          <span id="progress-step">Starting...</span>
+          <span id="progress-pct">0%</span>
+        </div>
+        <div class="w-full bg-gray-800 rounded-full h-2.5">
+          <div id="progress-bar" class="progress-fill bg-cyan-500 h-2.5 rounded-full" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- Progress log -->
+      <div id="progress-log" class="max-w-md mx-auto bg-gray-900 rounded-lg p-4 text-sm text-gray-300 space-y-2 max-h-48 overflow-y-auto">
+      </div>
+
+      <!-- Error retry -->
+      <div id="processing-error" class="hidden max-w-md mx-auto mt-4 text-center">
+        <p id="processing-error-msg" class="text-red-400 text-sm mb-3"></p>
+        <button id="btn-retry" class="text-sm bg-gray-800 hover:bg-gray-700 px-4 py-2 rounded-lg">
+          ← Go back and try again
+        </button>
+      </div>
+    </section>
+
+    <!-- ═══ SECTION: Results ═══ -->
+    <section id="sec-results" class="hidden fade-in">
+      <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-6 gap-3">
+        <div>
+          <h2 class="text-xl sm:text-2xl font-bold">Analysis Results</h2>
+          <p id="result-subtitle" class="text-gray-400 text-sm mt-1"></p>
+        </div>
+        <div class="flex gap-2">
+          <a id="btn-download" href="#" download="coaching_video.mp4"
+            class="text-sm bg-cyan-700 hover:bg-cyan-600 text-white px-4 py-2 rounded-lg flex items-center gap-1.5">
+            ⬇ Download Video
+          </a>
+          <button id="btn-new" class="text-sm bg-gray-800 hover:bg-gray-700 px-4 py-2 rounded-lg">
+            ← New Video
+          </button>
+        </div>
+      </div>
+
+      <!-- Video player -->
+      <div class="bg-gray-900 rounded-xl overflow-hidden mb-6">
+        <video id="result-video" class="w-full" controls></video>
+      </div>
+
+      <!-- Feedback + Chat -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+        <!-- Feedback panel -->
+        <div>
+          <h3 class="text-lg font-semibold mb-3">Feedback</h3>
+          <p id="result-assessment" class="text-gray-400 text-sm mb-4"></p>
+          <div id="feedback-list" class="space-y-3"></div>
+
+          <div id="positive-section" class="mt-4 hidden">
+            <h4 class="text-sm font-semibold text-green-400 mb-2">✅ What you're doing well</h4>
+            <ul id="positive-list" class="text-sm text-gray-300 space-y-1 list-disc list-inside"></ul>
+          </div>
+        </div>
+
+        <!-- Chat panel -->
+        <div class="bg-gray-900 rounded-xl flex flex-col h-[480px]">
+          <div class="px-4 py-3 border-b border-gray-800">
+            <h3 class="text-lg font-semibold">💬 Ask the Coach</h3>
+            <p class="text-xs text-gray-500">Ask follow-up questions about your technique</p>
+          </div>
+          <div id="chat-messages" class="flex-1 overflow-y-auto p-4 space-y-3">
+            <div class="chat-bubble-ai rounded-lg px-4 py-3 text-sm text-gray-300">
+              I've analyzed your technique. Ask me anything — drills to improve, what to focus on, or more details about any feedback point.
+            </div>
+            <!-- Suggested questions -->
+            <div id="suggested-questions" class="flex flex-wrap gap-2 mt-2"></div>
+          </div>
+          <div class="p-3 border-t border-gray-800 flex gap-2">
+            <input id="chat-input" type="text" placeholder="Ask a question..."
+              class="flex-1 bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-cyan-500"
+              autocomplete="off">
+            <button id="btn-send" class="bg-cyan-600 hover:bg-cyan-500 text-white px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap">
+              Send
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-gray-800 mt-12 py-6 text-center text-xs text-gray-600">
+    SportCoach AI — Free AI-powered technique analysis for badminton and cricket
+  </footer>
+
+  <script src="/static/js/app.js"></script>
+</body>
+</html>
