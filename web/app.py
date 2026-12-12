@@ -209,9 +209,9 @@ async def _run_pipeline_async(session_id: str):
         output_dir.mkdir(parents=True, exist_ok=True)
         sport_hint = session["sport"]
 
-        sample_fps = 10.0
-        playback_speed = 0.4
-        freeze_duration_s = 3.0
+        sample_fps = 5.0
+        playback_speed = 0.5
+        freeze_duration_s = 2.0
         output_fps = sample_fps * playback_speed
 
         try:
