@@ -123,8 +123,12 @@ async def get_results(session_id: str):
     if report_path.exists():
         result["report"] = report_path.read_text()
 
-    result["video_url"] = f"/api/video/{session_id}"
     result["status"] = "complete"
+
+    # Only include video URL if video was generated
+    video_path = output_dir / "output_video.mp4"
+    if video_path.exists():
+        result["video_url"] = f"/api/video/{session_id}"
 
     return JSONResponse(result)
 
@@ -181,7 +185,7 @@ async def chat(session_id: str, request: Request):
 
 
 async def _run_pipeline_async(session_id: str):
-    """Run the analysis pipeline in a background thread."""
+    """Run the analysis pipeline in a background thread (lightweight for server)."""
     session = sessions[session_id]
 
     def _progress(msg: str):
@@ -191,53 +195,28 @@ async def _run_pipeline_async(session_id: str):
         import sys
         sys.path.insert(0, str(Path(__file__).parent.parent))
 
-        from src.video_io import load_video, validate_video, extract_frames
-        from src.pose_estimation import init_pose_landmarker, estimate_poses, save_pose_data
+        from src.video_io import load_video, validate_video
         from src.analysis import (
             init_gemini_client, upload_video as gemini_upload, analyze_technique,
             save_analysis, generate_text_report,
         )
-        from src.annotation import annotate_frame_focused, draw_explanation_card, draw_feedback_summary_bar
-        from src.narration import generate_all_narration, merge_audio_to_video
-        from src.video_io import save_video, compose_side_by_side, add_audio_to_video
-        from src.annotation import SEVERITY_COLORS, COLOR_WHITE, SEVERITY_LABELS, COLOR_HEADER_BG, COLOR_POSITIVE
-        import cv2
-        import numpy as np
 
         video_path = session["video_path"]
         output_dir = Path(session["output_dir"])
         output_dir.mkdir(parents=True, exist_ok=True)
         sport_hint = session["sport"]
 
-        sample_fps = 5.0
-        playback_speed = 0.5
-        freeze_duration_s = 2.0
-        output_fps = sample_fps * playback_speed
-
         try:
-            # Step 1: Load video
+            # Step 1: Load and validate video
             _progress("Loading video...")
             cap, meta = load_video(video_path)
             errors = validate_video(meta)
+            cap.release()
             if errors:
                 raise ValueError("\n".join(errors))
             _progress(f"Video: {meta.width}x{meta.height}, {meta.duration_s:.1f}s")
 
-            # Step 2: Extract frames
-            _progress("Extracting frames...")
-            frames = extract_frames(cap, meta, sample_fps=sample_fps)
-            cap.release()
-
-            # Step 3: Pose estimation
-            _progress("Running pose estimation...")
-            landmarker = init_pose_landmarker()
-            pose_frames = estimate_poses(landmarker, frames)
-            landmarker.close()
-            detected = sum(1 for pf in pose_frames if pf.pose_detected)
-            _progress(f"Pose detected in {detected}/{len(pose_frames)} frames")
-            save_pose_data(pose_frames, output_dir / "pose_data.json")
-
-            # Step 4: Gemini analysis
+            # Step 2: Analyze with Gemini (the core value)
             _progress("Analyzing technique with AI (this takes ~30-60s)...")
             client = init_gemini_client()
             video_file = gemini_upload(client, video_path)
@@ -246,145 +225,7 @@ async def _run_pipeline_async(session_id: str):
             _progress(f"Found {len(analysis.feedback)} improvement areas")
             save_analysis(analysis, output_dir / "analysis.json")
 
-            # Step 5: Generate narration
-            _progress("Generating voice narration...")
-            audio_clips = generate_all_narration(analysis, output_dir)
-
-            # Step 6: Build coaching video (reuse pipeline logic)
-            _progress("Building coaching video...")
-            pose_lookup = {pf.timestamp_ms: pf for pf in pose_frames}
-
-            severity_rank = {"high": 3, "medium": 2, "low": 1}
-            sorted_feedback = sorted(
-                analysis.feedback,
-                key=lambda f: (-severity_rank.get(f.severity, 0), f.timestamp_start_ms),
-            )
-            total_items = len(sorted_feedback)
-            sample_h, sample_w = frames[0][1].shape[:2]
-            bar_height = 55
-
-            all_output_frames = []
-            audio_timeline = []
-
-            def current_time_s():
-                return len(all_output_frames) / output_fps
-
-            # Helper functions (same as pipeline.py)
-            def find_best_frame(target_ms):
-                best_idx, best_dist = 0, float("inf")
-                for i, (ts, _) in enumerate(frames):
-                    pf = pose_lookup.get(ts)
-                    if pf and pf.pose_detected and abs(ts - target_ms) < best_dist:
-                        best_dist = abs(ts - target_ms)
-                        best_idx = i
-                return best_idx
-
-            def get_action_range(item, context_ms=500):
-                s_ms = max(0, item.timestamp_start_ms - context_ms)
-                e_ms = item.timestamp_end_ms + context_ms
-                si = next((i for i, (ts, _) in enumerate(frames) if ts >= s_ms), 0)
-                ei = next((i for i in range(len(frames)-1, -1, -1) if frames[i][0] <= e_ms), len(frames)-1)
-                if ei - si < 5:
-                    mid = (si + ei) // 2
-                    si, ei = max(0, mid-10), min(len(frames)-1, mid+10)
-                return si, ei
-
-            composed_w = sample_w * 2 + 4
-
-            # Part 1: Full playthrough
-            if "intro" in audio_clips:
-                audio_timeline.append((0.0, audio_clips["intro"]["path"]))
-
-            for ts, frame in frames:
-                pf = pose_lookup.get(ts)
-                ann = annotate_frame_focused(frame, pf, analysis, None, -1, total_items)
-                div = np.full((sample_h, 4, 3), (255,255,255), dtype=np.uint8)
-                comp = np.hstack([frame, div, ann])
-                bar = draw_feedback_summary_bar(comp, None, -1, total_items)
-                all_output_frames.append((ts, bar))
-
-            # Part 2: Per-feedback
-            for fb_idx, item in enumerate(sorted_feedback):
-                card_num = fb_idx + 1
-                si, ei = get_action_range(item)
-                mid_ms = (item.timestamp_start_ms + item.timestamp_end_ms) // 2
-                bfi = find_best_frame(mid_ms)
-
-                # Title card
-                t_start = current_time_s()
-                tk = f"title_{fb_idx}"
-                t_dur = 1500
-                if tk in audio_clips:
-                    audio_timeline.append((t_start, audio_clips[tk]["path"]))
-                    t_dur = max(t_dur, audio_clips[tk]["duration_ms"] + 300)
-                tc = max(1, int(output_fps * t_dur / 1000))
-
-                title = np.full((sample_h + bar_height, composed_w, 3), (25,25,25), dtype=np.uint8)
-                font = cv2.FONT_HERSHEY_SIMPLEX
-                cx_t = composed_w // 2
-                sev_color = SEVERITY_COLORS.get(item.severity, COLOR_WHITE)
-                sev_label = SEVERITY_LABELS.get(item.severity, item.severity.upper())
-                mid_y = (sample_h + bar_height) // 2
-
-                lbl = f"Point {card_num} of {total_items}"
-                (tw,_),_ = cv2.getTextSize(lbl, font, 0.7, 2)
-                cv2.putText(title, lbl, (cx_t-tw//2, mid_y-60), font, 0.7, (150,150,150), 1, cv2.LINE_AA)
-                (tw,_),_ = cv2.getTextSize(sev_label, font, 0.8, 2)
-                cv2.putText(title, sev_label, (cx_t-tw//2, mid_y-20), font, 0.8, sev_color, 2, cv2.LINE_AA)
-                body = item.body_part.replace("_"," ").title()
-                (tw,_),_ = cv2.getTextSize(body, font, 1.0, 2)
-                cv2.putText(title, body, (cx_t-tw//2, mid_y+30), font, 1.0, COLOR_WHITE, 2, cv2.LINE_AA)
-
-                for _ in range(tc):
-                    all_output_frames.append((0, title))
-
-                # Freeze frame
-                f_start = current_time_s()
-                fk = f"freeze_{fb_idx}"
-                f_min = int(freeze_duration_s * 1000)
-                if fk in audio_clips:
-                    audio_timeline.append((f_start, audio_clips[fk]["path"]))
-                    f_min = max(f_min, audio_clips[fk]["duration_ms"] + 500)
-                fc = max(1, int(output_fps * f_min / 1000))
-
-                fts, ffr = frames[bfi]
-                fpf = pose_lookup.get(fts)
-                fann = annotate_frame_focused(ffr, fpf, analysis, item, fb_idx, total_items)
-                fcard = draw_explanation_card(fann, item, card_num, total_items, analysis)
-                odim = (ffr.copy() * 0.5).astype(np.uint8)
-                fh = max(odim.shape[0], fcard.shape[0])
-                if odim.shape[0] != fh: odim = cv2.resize(odim, (odim.shape[1], fh))
-                if fcard.shape[0] != fh: fcard = cv2.resize(fcard, (fcard.shape[1], fh))
-                div = np.full((fh, 4, 3), (255,255,255), dtype=np.uint8)
-                fcomp = np.hstack([odim, div, fcard])
-                fbar = draw_feedback_summary_bar(fcomp, item, fb_idx, total_items)
-                for _ in range(fc):
-                    all_output_frames.append((fts, fbar))
-
-                # Replay
-                for i in range(si, ei+1):
-                    ts, fr = frames[i]
-                    pf = pose_lookup.get(ts)
-                    ann = annotate_frame_focused(fr, pf, analysis, item, fb_idx, total_items)
-                    div = np.full((sample_h, 4, 3), (255,255,255), dtype=np.uint8)
-                    comp = np.hstack([fr, div, ann])
-                    bar = draw_feedback_summary_bar(comp, item, fb_idx, total_items)
-                    all_output_frames.append((ts, bar))
-
-            _progress("Encoding video...")
-            silent = output_dir / "_temp_silent.mp4"
-            save_video(all_output_frames, silent, fps=output_fps)
-
-            final = output_dir / "output_video.mp4"
-            if audio_timeline:
-                merge_audio_to_video(silent, audio_timeline, final)
-            else:
-                shutil.copy2(str(silent), str(final))
-
-            if silent.exists() and final.exists():
-                silent.unlink()
-
-            # Save report
+            # Step 3: Save report
             report = generate_text_report(analysis)
             (output_dir / "output_report.txt").write_text(report)
 

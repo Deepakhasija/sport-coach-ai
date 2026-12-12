@@ -143,7 +143,7 @@
         </div>
         <div class="flex gap-2">
           <a id="btn-download" href="#" download="coaching_video.mp4"
-            class="text-sm bg-cyan-700 hover:bg-cyan-600 text-white px-4 py-2 rounded-lg flex items-center gap-1.5">
+            class="text-sm bg-cyan-700 hover:bg-cyan-600 text-white px-4 py-2 rounded-lg flex items-center gap-1.5 hidden">
             ⬇ Download Video
           </a>
           <button id="btn-new" class="text-sm bg-gray-800 hover:bg-gray-700 px-4 py-2 rounded-lg">
@@ -152,8 +152,8 @@
         </div>
       </div>
 
-      <!-- Video player -->
-      <div class="bg-gray-900 rounded-xl overflow-hidden mb-6">
+      <!-- Video player (shown when video is available) -->
+      <div id="video-section" class="bg-gray-900 rounded-xl overflow-hidden mb-6 hidden">
         <video id="result-video" class="w-full" controls></video>
       </div>
 

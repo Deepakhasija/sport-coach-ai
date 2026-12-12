@@ -48,18 +48,12 @@ const btnSend = document.getElementById('btn-send');
 
 const PROGRESS_STAGES = {
   'Uploading video...':          { pct: 5,  step: 'Uploading video...' },
-  'Processing started...':       { pct: 8,  step: 'Starting pipeline...' },
-  'Loading video...':            { pct: 10, step: 'Loading video...' },
-  'Extracting frames...':        { pct: 15, step: 'Extracting frames...' },
-  'Running pose estimation...':  { pct: 25, step: 'Detecting body pose...' },
-  'Analyzing technique with AI': { pct: 40, step: 'AI analyzing technique...',
+  'Processing started...':       { pct: 10, step: 'Starting pipeline...' },
+  'Loading video...':            { pct: 15, step: 'Loading video...' },
+  'Analyzing technique with AI': { pct: 30, step: 'AI analyzing technique...',
                                    eta: '~45 seconds remaining' },
-  'Detected:':                   { pct: 65, step: 'Analysis complete!' },
-  'Found':                       { pct: 68, step: 'Processing results...' },
-  'Generating voice narration':  { pct: 72, step: 'Generating voice narration...' },
-  'Building coaching video':     { pct: 80, step: 'Building coaching video...' },
-  'Encoding video':              { pct: 90, step: 'Encoding final video...',
-                                   eta: '~15 seconds remaining' },
+  'Detected:':                   { pct: 85, step: 'Analysis complete!' },
+  'Found':                       { pct: 90, step: 'Processing results...' },
   'Analysis complete!':          { pct: 100, step: 'Complete!' },
 };
 
@@ -296,11 +290,15 @@ function renderResults(data) {
   const technique = analysis.technique || 'Unknown';
   resultSubtitle.textContent = `${sport} — ${technique}`;
 
-  // Video + download
+  // Video + download (only if video was generated)
   const videoUrl = data.video_url;
-  resultVideo.src = videoUrl;
-  btnDownload.href = videoUrl;
-  btnDownload.download = `sportcoach_${sport.toLowerCase()}_${technique.replace(/\s+/g, '_').toLowerCase()}.mp4`;
+  if (videoUrl) {
+    resultVideo.src = videoUrl;
+    document.getElementById('video-section').classList.remove('hidden');
+    btnDownload.href = videoUrl;
+    btnDownload.download = `sportcoach_${sport.toLowerCase()}_${technique.replace(/\s+/g, '_').toLowerCase()}.mp4`;
+    btnDownload.classList.remove('hidden');
+  }
 
   // Assessment
   resultAssessment.textContent = analysis.overall_assessment || '';
