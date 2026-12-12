@@ -409,6 +409,11 @@ async function sendChat() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ message: msg }),
     });
+
+    if (!res.ok) {
+      throw new Error(`Server error (${res.status}). Try again.`);
+    }
+
     const data = await res.json();
 
     // Format markdown-ish bold text
