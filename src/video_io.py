@@ -164,8 +164,14 @@ def save_video(
         raise ValueError("No frames to save")
 
     h, w = frames[0][1].shape[:2]
-    fourcc = cv2.VideoWriter_fourcc(*"avc1")
-    writer = cv2.VideoWriter(str(output_path), fourcc, fps, (w, h))
+
+    # Try H.264 first (works on macOS), fall back to mp4v (works everywhere)
+    for codec in ["avc1", "mp4v"]:
+        fourcc = cv2.VideoWriter_fourcc(*codec)
+        writer = cv2.VideoWriter(str(output_path), fourcc, fps, (w, h))
+        if writer.isOpened():
+            break
+        writer.release()
 
     for _, frame in frames:
         writer.write(frame)
